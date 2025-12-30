@@ -67,7 +67,12 @@ to include the steps.
 
 Given a survfit object, return a data-frame
 
-Calculate lp=tt(x).
+Calculates lp=tt(x). Typically, the tt function should
+include an intercept term (see the examples below). Note that
+spline terms assume that the x argument is multiplicative;
+moreover, the additional arguments are not passed. For other
+types of tt terms, the x is passed directly to the tt function
+together with other arguments.
 }
 \examples{
   step_s(data.frame(g=c(1,1), a=1:2, b=4:5), a, b)

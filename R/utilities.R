@@ -88,8 +88,14 @@ as.data.frame.survfit = function(x, type=c("expanded","plain")) {
 
 #' @rdname utilities
 #' @name predict_coxph_tt
-#' @title Calculate the linear predictor for the tt argument for a coxph fit
-#' @description Calculate lp=tt(x). 
+#' @title Calculate the linear predictor for the tt argument for a
+#'     coxph fit
+#' @description Calculates lp=tt(x). Typically, the tt function should
+#'     include an intercept term (see the examples below). Note that
+#'     spline terms assume that the x argument is multiplicative;
+#'     moreover, the additional arguments are not passed. For other
+#'     types of tt terms, the x is passed directly to the tt function
+#'     together with other arguments.
 #' @param object a coxph fit with one (and currently only one) tt
 #'     argument
 #' @param times a numeric vector of times to evaluate the linear
