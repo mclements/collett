@@ -3,7 +3,10 @@
 \name{step_s}
 \alias{step_s}
 \alias{as.data.frame.survfit}
+\alias{as.data.frame.summary.survfit}
 \alias{predict_coxph_tt}
+\alias{predict_coxph_tv}
+\alias{plot_coxph_functional}
 \title{Utilities}
 \usage{
 step_s(
@@ -20,13 +23,29 @@ step_s(
 
 \method{as.data.frame}{survfit}(x, type = c("expanded", "plain"))
 
+\method{as.data.frame}{summary.survfit}(x, type = c("expanded", "plain"))
+
 predict_coxph_tt(object, times, type = "lp", se.fit = FALSE, x = 1, ...)
+
+predict_coxph_tv(object, data, id)
+
+plot_coxph_functional(
+  formula,
+  data,
+  x = NULL,
+  pch = 19,
+  ylab = "Martingale residual for null model",
+  smoother = c("loess", "lm"),
+  smoother.formula = resi ~ xi,
+  smoother.args = list(),
+  points.args = list(),
+  ...
+)
 }
 \arguments{
-\item{data}{data-frame}
+\item{data}{a dataset for evaluation of the coxph model}
 
-\item{x}{a numeric scalar to pass to the tt function (assumed to be
-multiplicative for any spline terms)}
+\item{x}{a numeric vector for the smoother (defaults to the 401 values between the range)}
 
 \item{y}{name of the y-variable (required)}
 
@@ -45,27 +64,48 @@ multiplicative for any spline terms)}
 \item{type}{a character for the type of prediction (currently only
 the linear predictor for the tt argument)}
 
-\item{object}{a coxph fit with one (and currently only one) tt
-argument}
+\item{object}{a coxph object}
 
 \item{times}{a numeric vector of times to evaluate the linear
 predictor}
 
 \item{se.fit}{a logical for whether to return the standard errors}
 
-\item{...}{other parameters to pass to the tt function}
+\item{...}{other arguments to pass to the plot function}
+
+\item{id}{a character for the subject id}
+
+\item{formula}{a formula with a Surv on the lhs and a single variable on the rhs}
+
+\item{pch}{an integer for the pch argument in the plot for the residuals}
+
+\item{ylab}{a character for the ylab argument in the plot}
+
+\item{smoother}{a character for the name of the smoother}
+
+\item{smoother.formula}{a formula for the smoother in terms of resi and xi}
+
+\item{smoother.arg}{a list of arguments to pass to the smoother}
+
+\item{lines.args}{a list of arguments to pass to the lines argument}
 }
 \value{
 expanded data-frame with the same names
 
 a vector of fitted values (when se.fit=FALSE) or a data-frame
 with fitted and se.fit columns (when se.fit=TRUE)
+
+an update of data with survival probabilities
+
+invisible plot return
 }
 \description{
 Given a data-frame with an "s" step function, expand the data-frame
 to include the steps.
 
 Given a survfit object, return a data-frame
+
+Given a summary.survfit object, return a data-frame
 
 Calculates lp=tt(x). Typically, the tt function should
 include an intercept term (see the examples below). Note that
@@ -81,6 +121,10 @@ together with other arguments.
   sfit1 = survival::survfit(Surv(time,status)~rx, data=survival::colon,
                             subset=etype==1)
   with(as.data.frame(sfit1),
+       tinyplot::plt(surv~time|strata,ymin=lower,ymax=upper,type="ribbon"))
+  sfit1 = survival::survfit(Surv(time,status)~rx, data=survival::colon,
+                            subset=etype==1)
+  with(as.data.frame(sfit1, type="expanded"),
        tinyplot::plt(surv~time|strata,ymin=lower,ymax=upper,type="ribbon"))
  library(splines)
  library(tinyplot)
@@ -104,4 +148,22 @@ together with other arguments.
           xlab="Time since diagnosis (days)",
           ylab="Hazard ratio comparing treated with untreated"))
  with(subset(breast_rfs,status==1), rug(time))
+library(survival)
+liver = transform(collett::liverbase, lbr=NULL)
+liver = tmerge(liver, liver, id=patient, status=event(time,status))
+liver = tmerge(liver,
+               rbind(with(collett::liverbase, data.frame(patient,tstart=0,lbr)),
+                     with(collett::lbrdata0, data.frame(patient,tstart=time,lbr))),
+           id=patient, lbr = tdc(tstart,lbr))
+fit3 = coxph(Surv(tstart,tstop,status)~lbr+treat,liver)
+predict_coxph_tv(fit3,data=subset(liver,patient \%in\% c(1,7)),
+                 id="patient")
+library(survival)
+par(mfrow=c(2,2))
+plot_coxph_functional(Surv(time,status)~hb, data=collett::myeloma,
+                      xlab="Value of Hb")
+plot_coxph_functional(Surv(time,status)~bun, data=collett::myeloma,
+                      xlab="Value of Bun")
+plot_coxph_functional(Surv(time,status)~log(bun), data=collett::myeloma,
+                      xlab="Value of log Bun")
 }

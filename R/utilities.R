@@ -87,6 +87,28 @@ as.data.frame.survfit = function(x, type=c("expanded","plain")) {
 }
 
 #' @rdname utilities
+#' @name as.data.frame.summary.survfit
+#' @description Given a summary.survfit object, return a data-frame
+#' @param type which type of data-frame to return: either expanded (e.g. for plotting) or plain (not expanded)
+#' @export
+#' @examples
+#'   sfit1 = survival::survfit(Surv(time,status)~rx, data=survival::colon,
+#'                             subset=etype==1)
+#'   with(as.data.frame(sfit1, type="expanded"),
+#'        tinyplot::plt(surv~time|strata,ymin=lower,ymax=upper,type="ribbon"))
+as.data.frame.summary.survfit = function(x, type=c("expanded","plain")) {
+    type = match.arg(type)
+    if ("strata" %in% names(x)) {
+        df = with(x, data.frame(strata=rep(names(strata), strata),
+                                time, surv, lower, upper))
+        if (type=="plain") df else step_s(df, time, surv, lower, upper, group=strata)
+    } else {
+        df = with(x, data.frame(time, surv, lower, upper))
+        if (type=="plain") df else step_s(df, time, surv, lower, upper)
+    }
+}
+
+#' @rdname utilities
 #' @name predict_coxph_tt
 #' @title Calculate the linear predictor for the tt argument for a
 #'     coxph fit
@@ -156,4 +178,104 @@ predict_coxph_tt = function(object, times, type="lp", se.fit=FALSE, x=1, ...) {
     ## check = sqrt(diag(X %*% vcov(object)[index,index] %*% t(X)))
     se.fit = sqrt(rowSums(X %*% vcov(object)[index,index] * X))
     data.frame(fitted,se.fit)
+}
+
+#' @rdname utilities
+#' @name predict_coxph_tv
+#' @title Predicted survival from a coxph object for subjects with time-varying exposures
+#' @param object a coxph object
+#' @param data a data-frame or tmerge object with columns tstart,
+#'     tstop, status, the exposure variables and an id variable
+#' @param id a character for the subject id
+#' @returns an update of data with survival probabilities
+#' @examples
+#' library(survival)
+#' liver = transform(collett::liverbase, lbr=NULL)
+#' liver = tmerge(liver, liver, id=patient, status=event(time,status))
+#' liver = tmerge(liver,
+#'                rbind(with(collett::liverbase, data.frame(patient,tstart=0,lbr)),
+#'                      with(collett::lbrdata0, data.frame(patient,tstart=time,lbr))),
+#'            id=patient, lbr = tdc(tstart,lbr))
+#' fit3 = coxph(Surv(tstart,tstop,status)~lbr+treat,liver)
+#' predict_coxph_tv(fit3,data=subset(liver,patient %in% c(1,7)),
+#'                  id="patient")
+#' @export 
+predict_coxph_tv = function(object,data,id) {
+    stopifnot(inherits(object,"coxph"),
+              inherits(data,"data.frame"),
+              all(c("tstart","tstop","status",id) %in% names(data)))
+    data = data[order(cbind(data[[id]],data$tstart)),]
+    data_list = by(data, data[[id]], function(datai) {
+        ## interval-specific survival
+        interval_S = by(datai, 1:nrow(datai),
+                        function(newdata) {
+                            times = c(newdata$tstart, newdata$tstop)
+                            surv = summary(survfit(object, newdata=newdata),
+                                           times=times)$surv
+                            surv[2]/surv[1]
+                        })
+        datai$surv = cumprod(interval_S)
+        datai
+    })
+    do.call(rbind, data_list)
+}
+
+
+#' @rdname utilities
+#' @name plot_coxph_functional
+#' @title Plot the functional form for a coxph model using smoothed martingale residuals
+#' @param formula a formula with a Surv on the lhs and a single variable on the rhs
+#' @param data a dataset for evaluation of the coxph model
+#' @param x a numeric vector for the smoother (defaults to the 401 values between the range)
+#' @param pch an integer for the pch argument in the plot for the residuals
+#' @param ylab a character for the ylab argument in the plot
+#' @param smoother a character for the name of the smoother
+#' @param smoother.formula a formula for the smoother in terms of resi and xi
+#' @param smoother.arg a list of arguments to pass to the smoother
+#' @param lines.args a list of arguments to pass to the lines argument
+#' @param ... other arguments to pass to the plot function
+#' @returns invisible plot return
+#' @import survival
+#' @import tinyplot
+#' @export
+#' @examples
+#' library(survival)
+#' par(mfrow=c(2,2))
+#' plot_coxph_functional(Surv(time,status)~hb, data=collett::myeloma,
+#'                       xlab="Value of Hb")
+#' plot_coxph_functional(Surv(time,status)~bun, data=collett::myeloma,
+#'                       xlab="Value of Bun")
+#' plot_coxph_functional(Surv(time,status)~log(bun), data=collett::myeloma,
+#'                       xlab="Value of log Bun")
+plot_coxph_functional = function(formula,
+                            data,
+                            x=NULL,
+                            pch=19,
+                            ylab="Martingale residual for null model",
+                            smoother=c("loess","lm"),
+                            smoother.formula = resi ~ xi,
+                            smoother.args=list(),
+                            points.args=list(),
+                            ...) {
+    smoother = match.arg(smoother)
+    smoother.formula = substitute(smoother.formula)
+    stopifnot(length(formula)==3,
+              is.null(x) || is.numeric(x))
+    xi = eval(formula[[3]], data)
+    formula[[3]] = 1
+    resi = residuals(coxph(formula, data), type="martingale")
+    fit1 = do.call(smoother, modifyList(list(formula=smoother.formula), smoother.args))
+    if (is.null(x)) {
+        x = seq(min(xi),max(xi),length=401L)
+    }
+    qq=qnorm(0.975)
+    newdata = data.frame(xi=x)
+    plt1 = with(switch(smoother,
+                        loess=predict(fit1, newdata=newdata, se=TRUE),
+                        lm=predict(fit1,  newdata=newdata, se.fit=TRUE)),
+                plt(fit~x, ymin=fit-qq*se.fit, ymax=fit+qq*se.fit,
+                    type="ribbon", ylab=ylab,
+                    ylim=range(resi), ...))
+    do.call(points, modifyList(list(xi, resi, pch=pch), points.args))
+    invisible(plt1)
 }
