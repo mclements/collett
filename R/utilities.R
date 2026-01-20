@@ -13,6 +13,8 @@
 #' @param x_origin double for the value of x at the origin
 #' @param y_origin double for the value of y, ymin and ymax at the origin
 #' @return expanded data-frame with the same names
+#' @importFrom utils head
+#' @export
 #' @examples
 #'   step_s(data.frame(g=c(1,1), a=1:2, b=4:5), a, b)
 #'   step_s(data.frame(g=c(2,2), a=3:4, b=6:7), a, b)
@@ -67,15 +69,22 @@ step_s = function(data,x,y,ymin,ymax,group,add_origin=TRUE,x_origin=0,y_origin=1
 #' @rdname utilities
 #' @name as.data.frame.survfit
 #' @description Given a survfit object, return a data-frame
+#' @param x a survfit object
+#' @param row.names not used (in generic signature)
+#' @param optional not used (in generic signature)
 #' @param type which type of data-frame to return: either expanded (e.g. for plotting) or plain (not expanded)
+#' @param ... not used (in generic signature)
 #' @export
 #' @examples
-#'   sfit1 = survival::survfit(Surv(time,status)~rx, data=survival::colon,
-#'                             subset=etype==1)
+#'   library(survival)
+#'   library(tinyplot)
+#'   sfit1 = survfit(Surv(time,status)~rx, data=survival::colon,
+#'                   subset=etype==1)
 #'   with(as.data.frame(sfit1),
 #'        tinyplot::plt(surv~time|strata,ymin=lower,ymax=upper,type="ribbon"))
-as.data.frame.survfit = function(x, type=c("expanded","plain")) {
+as.data.frame.survfit = function(x, row.names, optional, type=c("expanded","plain"), ...) {
     type = match.arg(type)
+    strata <- time <- surv <- lower <- upper <- NULL
     if ("strata" %in% names(x)) {
         df = with(x, data.frame(strata=rep(names(strata), strata),
                                 time, surv, lower, upper))
@@ -89,14 +98,23 @@ as.data.frame.survfit = function(x, type=c("expanded","plain")) {
 #' @rdname utilities
 #' @name as.data.frame.summary.survfit
 #' @description Given a summary.survfit object, return a data-frame
+#' @param x a summary.survfit object
+#' @param row.names not used (in generic signature)
+#' @param optional not used (in generic signature)
 #' @param type which type of data-frame to return: either expanded (e.g. for plotting) or plain (not expanded)
+#' @param ... not used (in generic signature)
 #' @export
+#' @importFrom stats qnorm
 #' @examples
-#'   sfit1 = survival::survfit(Surv(time,status)~rx, data=survival::colon,
-#'                             subset=etype==1)
+#'   library(survival)
+#'   library(tinyplot)
+#'   sfit1 = survfit(Surv(time,status)~rx, data=survival::colon,
+#'                   subset=etype==1)
 #'   with(as.data.frame(sfit1, type="expanded"),
 #'        tinyplot::plt(surv~time|strata,ymin=lower,ymax=upper,type="ribbon"))
-as.data.frame.summary.survfit = function(x, type=c("expanded","plain")) {
+as.data.frame.summary.survfit = function(x, row.names, optional,
+                                         type=c("expanded","plain"), ...) {
+    strata <- time <- surv <- lower <- upper <- NULL
     type = match.arg(type)
     if ("strata" %in% names(x)) {
         df = with(x, data.frame(strata=rep(names(strata), strata),
@@ -153,6 +171,7 @@ as.data.frame.summary.survfit = function(x, type=c("expanded","plain")) {
 #'           xlab="Time since diagnosis (days)",
 #'           ylab="Hazard ratio comparing treated with untreated"))
 #'  with(subset(breast_rfs,status==1), rug(time))
+#' @importFrom stats vcov coef
 #' @export
 predict_coxph_tt = function(object, times, type="lp", se.fit=FALSE, x=1, ...) {
     type = match.arg(type)
@@ -231,12 +250,16 @@ predict_coxph_tv = function(object,data,id) {
 #' @param ylab a character for the ylab argument in the plot
 #' @param smoother a character for the name of the smoother
 #' @param smoother.formula a formula for the smoother in terms of resi and xi
-#' @param smoother.arg a list of arguments to pass to the smoother
-#' @param lines.args a list of arguments to pass to the lines argument
+#' @param smoother.args a list of arguments to pass to the smoother function
+#' @param points.args a list of arguments to pass to the points function
 #' @param ... other arguments to pass to the plot function
 #' @returns invisible plot return
 #' @import survival
 #' @import tinyplot
+#' @importFrom stats residuals predict qnorm
+#' @importFrom utils modifyList
+#' @importFrom survival coxph
+#' @importFrom graphics points
 #' @export
 #' @examples
 #' library(survival)

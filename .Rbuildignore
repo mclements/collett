@@ -4,3 +4,5 @@ archive
 [.]quarto
 ^collett.*\.tar\.gz$
 Makefile
+inst/doc/_extensions
+inst/doc/example.*files

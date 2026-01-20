@@ -21,9 +21,9 @@ step_s(
   y_origin = 1
 )
 
-\method{as.data.frame}{survfit}(x, type = c("expanded", "plain"))
+\method{as.data.frame}{survfit}(x, row.names, optional, type = c("expanded", "plain"), ...)
 
-\method{as.data.frame}{summary.survfit}(x, type = c("expanded", "plain"))
+\method{as.data.frame}{summary.survfit}(x, row.names, optional, type = c("expanded", "plain"), ...)
 
 predict_coxph_tt(object, times, type = "lp", se.fit = FALSE, x = 1, ...)
 
@@ -61,8 +61,14 @@ plot_coxph_functional(
 
 \item{y_origin}{double for the value of y, ymin and ymax at the origin}
 
+\item{row.names}{not used (in generic signature)}
+
+\item{optional}{not used (in generic signature)}
+
 \item{type}{a character for the type of prediction (currently only
 the linear predictor for the tt argument)}
+
+\item{...}{other arguments to pass to the plot function}
 
 \item{object}{a coxph object}
 
@@ -70,8 +76,6 @@ the linear predictor for the tt argument)}
 predictor}
 
 \item{se.fit}{a logical for whether to return the standard errors}
-
-\item{...}{other arguments to pass to the plot function}
 
 \item{id}{a character for the subject id}
 
@@ -85,9 +89,9 @@ predictor}
 
 \item{smoother.formula}{a formula for the smoother in terms of resi and xi}
 
-\item{smoother.arg}{a list of arguments to pass to the smoother}
+\item{smoother.args}{a list of arguments to pass to the smoother function}
 
-\item{lines.args}{a list of arguments to pass to the lines argument}
+\item{points.args}{a list of arguments to pass to the points function}
 }
 \value{
 expanded data-frame with the same names
@@ -118,12 +122,16 @@ together with other arguments.
   step_s(data.frame(g=c(1,1), a=1:2, b=4:5), a, b)
   step_s(data.frame(g=c(2,2), a=3:4, b=6:7), a, b)
   step_s(data.frame(g=c(1,1,2,2), a=1:4, b=4:7), a, b, group=g)
-  sfit1 = survival::survfit(Surv(time,status)~rx, data=survival::colon,
-                            subset=etype==1)
+  library(survival)
+  library(tinyplot)
+  sfit1 = survfit(Surv(time,status)~rx, data=survival::colon,
+                  subset=etype==1)
   with(as.data.frame(sfit1),
        tinyplot::plt(surv~time|strata,ymin=lower,ymax=upper,type="ribbon"))
-  sfit1 = survival::survfit(Surv(time,status)~rx, data=survival::colon,
-                            subset=etype==1)
+  library(survival)
+  library(tinyplot)
+  sfit1 = survfit(Surv(time,status)~rx, data=survival::colon,
+                  subset=etype==1)
   with(as.data.frame(sfit1, type="expanded"),
        tinyplot::plt(surv~time|strata,ymin=lower,ymax=upper,type="ribbon"))
  library(splines)
