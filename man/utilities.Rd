@@ -25,7 +25,7 @@ step_s(
 
 \method{as.data.frame}{summary.survfit}(x, row.names, optional, type = c("expanded", "plain"), ...)
 
-predict_coxph_tt(object, times, type = "lp", se.fit = FALSE, x = 1, ...)
+predict_coxph_tt(object, newdata, type = "lp", se.fit = FALSE, ...)
 
 predict_coxph_tv(object, data, id)
 
@@ -72,8 +72,7 @@ the linear predictor for the tt argument)}
 
 \item{object}{a coxph object}
 
-\item{times}{a numeric vector of times to evaluate the linear
-predictor}
+\item{newdata}{a data-frame used for the predictions}
 
 \item{se.fit}{a logical for whether to return the standard errors}
 
@@ -111,7 +110,7 @@ Given a survfit object, return a data-frame
 
 Given a summary.survfit object, return a data-frame
 
-Calculates lp=tt(x). Typically, the tt function should
+Calculates the linear predictor. Typically, the tt function should
 include an intercept term (see the examples below). Note that
 spline terms assume that the x argument is multiplicative;
 moreover, the additional arguments are not passed. For other
@@ -141,12 +140,13 @@ together with other arguments.
  fit2 = coxph(Surv(time,status)~tt(treat),data=breast_rfs,
               tt=function(x,t,...) x*ns(t,df=4,intercept=TRUE))
  times = seq(0,2500,len=301L)
- df1 = transform(predict_coxph_tt(fit1,times,se.fit=TRUE),
+ nd = data.frame(treat=1,time=times)
+ df1 = transform(predict_coxph_tt(fit1,nd,se.fit=TRUE),
                  lower=exp(fitted-1.96*se.fit),
                  upper=exp(fitted+1.96*se.fit),
                  fitted=exp(fitted),
                  model="linear",times=times)
- df2 = transform(predict_coxph_tt(fit2,times,se.fit=TRUE),
+ df2 = transform(predict_coxph_tt(fit2,nd,se.fit=TRUE),
                  lower=exp(fitted-1.96*se.fit),
                  upper=exp(fitted+1.96*se.fit),
                  fitted=exp(fitted),

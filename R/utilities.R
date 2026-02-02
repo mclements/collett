@@ -128,9 +128,8 @@ as.data.frame.summary.survfit = function(x, row.names, optional,
 
 #' @rdname utilities
 #' @name predict_coxph_tt
-#' @title Calculate the linear predictor for the tt argument for a
-#'     coxph fit
-#' @description Calculates lp=tt(x). Typically, the tt function should
+#' @title Calculate the linear predictor for a coxph fit with a tt argument
+#' @description Calculates the linear predictor. Typically, the tt function should
 #'     include an intercept term (see the examples below). Note that
 #'     spline terms assume that the x argument is multiplicative;
 #'     moreover, the additional arguments are not passed. For other
@@ -138,13 +137,10 @@ as.data.frame.summary.survfit = function(x, row.names, optional,
 #'     together with other arguments.
 #' @param object a coxph fit with one (and currently only one) tt
 #'     argument
-#' @param times a numeric vector of times to evaluate the linear
-#'     predictor
+#' @param newdata a data-frame used for the predictions
 #' @param type a character for the type of prediction (currently only
 #'     the linear predictor for the tt argument)
 #' @param se.fit a logical for whether to return the standard errors
-#' @param x a numeric scalar to pass to the tt function (assumed to be
-#'     multiplicative for any spline terms)
 #' @param ... other parameters to pass to the tt function
 #' @return a vector of fitted values (when se.fit=FALSE) or a data-frame
 #'     with fitted and se.fit columns (when se.fit=TRUE)
@@ -156,12 +152,13 @@ as.data.frame.summary.survfit = function(x, row.names, optional,
 #'  fit2 = coxph(Surv(time,status)~tt(treat),data=breast_rfs,
 #'               tt=function(x,t,...) x*ns(t,df=4,intercept=TRUE))
 #'  times = seq(0,2500,len=301L)
-#'  df1 = transform(predict_coxph_tt(fit1,times,se.fit=TRUE),
+#'  nd = data.frame(treat=1,time=times)
+#'  df1 = transform(predict_coxph_tt(fit1,nd,se.fit=TRUE),
 #'                  lower=exp(fitted-1.96*se.fit),
 #'                  upper=exp(fitted+1.96*se.fit),
 #'                  fitted=exp(fitted),
 #'                  model="linear",times=times)
-#'  df2 = transform(predict_coxph_tt(fit2,times,se.fit=TRUE),
+#'  df2 = transform(predict_coxph_tt(fit2,nd,se.fit=TRUE),
 #'                  lower=exp(fitted-1.96*se.fit),
 #'                  upper=exp(fitted+1.96*se.fit),
 #'                  fitted=exp(fitted),
@@ -171,33 +168,60 @@ as.data.frame.summary.survfit = function(x, row.names, optional,
 #'           xlab="Time since diagnosis (days)",
 #'           ylab="Hazard ratio comparing treated with untreated"))
 #'  with(subset(breast_rfs,status==1), rug(time))
-#' @importFrom stats vcov coef
+#' @importFrom stats vcov coef model.matrix
 #' @export
-predict_coxph_tt = function(object, times, type="lp", se.fit=FALSE, x=1, ...) {
+predict_coxph_tt = function(object, newdata, type="lp", se.fit=FALSE, ...) {
     type = match.arg(type)
     tt_index = attr(object$terms,"specials")$tt
     stopifnot(inherits(object,"coxph"),
               is.integer(tt_index),
               length(tt_index)==1)
+    lhs = object$formula[[2]]
+    time_var = lhs[[length(lhs)-1]]
+    x_var = attr(object$terms, "variables")[[tt_index+1]][[2]]
     tt_predvars = attr(object$terms,"predvars")[[tt_index+1]]
+    times = eval(time_var, newdata)
+    x = eval(tt_predvars[[2]], newdata)
+    X = model.matrix(object, data=newdata)
+    X_index = grep("^tt[(]", colnames(X))
     if (tt_predvars[[1]] == as.name("tt")) {
-        X = eval(object$call$tt)(x,times,...)
+        X_tt = eval(object$call$tt)(x,times,...)
+        if (is.null(attr(X_tt,"dim")))
+            X_tt = matrix(X_tt,ncol=1)
+        if (ncol(X_tt)==1) {
+            X[,X_index] = X_tt
+        } else if (X_index == 1) {
+            X = cbind(X_tt, X[,-X_index])
+        } else if (X_index == ncol(X)) {
+            X = cbind(X[,-X_index],X_tt)
+        } else {
+            X = cbind(X[,1:(X_index-1)],X_tt,X[,(X_index+1):ncol(X)])
+        }
     } else {
-        assign(as.character(tt_predvars[[2]]), times)
-        X = x*eval(tt_predvars)
+        replace_symbol <- function(call, x, y) {
+            inner <- function(expr) {
+                if (is.call(expr)) {
+                    as.call(lapply(expr, inner))
+                } else if (is.symbol(expr) && identical(expr, x)) {
+                    y
+                } else expr
+            }
+            inner(call)
+        }
+        tt_predvars = replace_symbol(tt_predvars,x_var,time_var)
+        X_tt = x*eval(tt_predvars, newdata)
+        if (is.null(attr(X_tt,"dim")))
+            X_tt = matrix(X_tt,ncol=1)
+        X[,X_index] = X_tt
     }
-    if (is.null(attr(X,"dim")))
-        X = matrix(X,ncol=1)
-    n = length(coef(object))
-    index = (n-ncol(X)+1):n
-    tt_coef = coef(object)[index]
-    fitted = drop(X %*% tt_coef)
+    fitted = drop(X %*% coef(object))
     if (!se.fit)
         return(fitted)
     ## check = sqrt(diag(X %*% vcov(object)[index,index] %*% t(X)))
-    se.fit = sqrt(rowSums(X %*% vcov(object)[index,index] * X))
+    se.fit = sqrt(rowSums(X %*% vcov(object) * X))
     data.frame(fitted,se.fit)
 }
+
 
 #' @rdname utilities
 #' @name predict_coxph_tv
